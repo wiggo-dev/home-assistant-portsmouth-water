@@ -9,7 +9,9 @@ class MeterEntity(CoordinatorEntity):
         self.serial=serial
         self._attr_unique_id=f"{coordinator.entry.data['account']}_{serial}_{key}"
         self._attr_name=name
-        self._attr_device_info=DeviceInfo(identifiers={(DOMAIN,f"{coordinator.entry.data['account']}_{serial}")},name=f"Portsmouth Water {serial}",manufacturer="Portsmouth Water",model="Smart water meter")
+        meter=(coordinator.data or {}).get(serial,{}).get("meter") or {}
+        model=" ".join(part for part in (meter.get("make"), meter.get("model")) if part) or "Smart water meter"
+        self._attr_device_info=DeviceInfo(identifiers={(DOMAIN,f"{coordinator.entry.data['account']}_{serial}")},name=f"Portsmouth Water {serial}",manufacturer="Portsmouth Water",model=model)
     @property
     def available(self):
         return super().available and self.serial in (self.coordinator.data or {})

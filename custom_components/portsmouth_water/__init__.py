@@ -9,8 +9,16 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import slugify
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from .api import Client, AuthError, ApiError
-from .const import DOMAIN, PLATFORMS, CONF_UNIT, DEFAULT_UNIT
-from .data import normalize, cumulative
+from .const import (
+    DOMAIN,
+    PLATFORMS,
+    CONF_UNIT,
+    DEFAULT_UNIT,
+    CONF_INCLUDE_STANDING_CHARGE,
+    DEFAULT_INCLUDE_STANDING_CHARGE,
+    DEFAULT_CURRENCY,
+)
+from .data import normalize, cumulative, cumulative_cost
 
 _LOGGER=logging.getLogger(__name__)
 class Coordinator(DataUpdateCoordinator):
@@ -19,8 +27,23 @@ class Coordinator(DataUpdateCoordinator):
         self.entry=entry
         self.api=Client(async_get_clientsession(hass),entry.data.get("refresh_token"),email=entry.data.get("email"),password=entry.data.get("password"))
         self.store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.readings")
+        self.hourly_store=Store(hass,1,f"{DOMAIN}.{entry.entry_id}.hourly")
         self.history={}
+        self.hourly_history={}
         self.unit=entry.options.get(CONF_UNIT, DEFAULT_UNIT)
+        self.include_standing_charge=entry.options.get(CONF_INCLUDE_STANDING_CHARGE, DEFAULT_INCLUDE_STANDING_CHARGE)
+    def _import_volume_statistics(self, statistic_id, name, history):
+        rows=cumulative(history, self.unit)
+        if rows:
+            # Canonical history is kept in cubic metres; rewrite all retained
+            # statistics in the selected unit after updating their metadata.
+            async_update_statistics_metadata(self.hass, statistic_id, new_unit_class="volume", new_unit_of_measurement=self.unit)
+            async_add_external_statistics(self.hass,{"mean_type":StatisticMeanType.NONE,"has_sum":True,"name":name,"source":DOMAIN,"statistic_id":statistic_id,"unit_class":"volume","unit_of_measurement":self.unit},rows)
+    def _import_cost_statistics(self, statistic_id, name, history, currency):
+        rows=cumulative_cost(history, self.include_standing_charge)
+        if rows:
+            async_update_statistics_metadata(self.hass, statistic_id, new_unit_class=None, new_unit_of_measurement=currency)
+            async_add_external_statistics(self.hass,{"mean_type":StatisticMeanType.NONE,"has_sum":True,"name":name,"source":DOMAIN,"statistic_id":statistic_id,"unit_class":None,"unit_of_measurement":currency},rows)
     async def _async_update_data(self):
         try:
             await self.api.login()
@@ -29,20 +52,40 @@ class Coordinator(DataUpdateCoordinator):
             meters=await self.api.meters(self.entry.data["account"])
             if not meters: raise ApiError("No active smart meter")
             result={}
+            account=self.entry.data["account"]
             for meter in meters:
                 serial=meter["serialNumber"]
-                daily=normalize(await self.api.readings(self.entry.data["account"],meter,"DAY_INTERVAL"))
+                daily=normalize(await self.api.readings(account,meter,"DAY_INTERVAL"))
                 history=self.history.setdefault(serial,{})
                 history.update(daily)
-                rows=cumulative(history, self.unit)
-                statistic_id=f"{DOMAIN}:{slugify(self.entry.data['account'] + '_' + serial + '_usage')}"
-                if rows:
-                    # Canonical history is kept in cubic metres; rewrite all retained
-                    # statistics in the selected unit after updating their metadata.
-                    async_update_statistics_metadata(self.hass, statistic_id, new_unit_class="volume", new_unit_of_measurement=self.unit)
-                    async_add_external_statistics(self.hass,{"mean_type":StatisticMeanType.NONE,"has_sum":True,"name":f"Portsmouth Water {serial} usage","source":DOMAIN,"statistic_id":statistic_id,"unit_class":"volume","unit_of_measurement":self.unit},rows)
-                result[serial]={"meter":meter,"daily":daily,"statistic_id":statistic_id}
+                currency=next((r["currency"] for r in reversed(list(history.values())) if r.get("currency")), DEFAULT_CURRENCY)
+                statistic_id=f"{DOMAIN}:{slugify(account + '_' + serial + '_usage')}"
+                cost_statistic_id=f"{DOMAIN}:{slugify(account + '_' + serial + '_cost')}"
+                self._import_volume_statistics(statistic_id, f"Portsmouth Water {serial} usage", history)
+                self._import_cost_statistics(cost_statistic_id, f"Portsmouth Water {serial} cost", history, currency)
+                hourly={}
+                hourly_statistic_id=f"{DOMAIN}:{slugify(account + '_' + serial + '_hourly_usage')}"
+                hourly_cost_statistic_id=f"{DOMAIN}:{slugify(account + '_' + serial + '_hourly_cost')}"
+                try:
+                    hourly=normalize(await self.api.readings(account,meter,"HOUR_INTERVAL"), hourly=True)
+                    hourly_history=self.hourly_history.setdefault(serial,{})
+                    hourly_history.update(hourly)
+                    self._import_volume_statistics(hourly_statistic_id, f"Portsmouth Water {serial} hourly usage", hourly_history)
+                    self._import_cost_statistics(hourly_cost_statistic_id, f"Portsmouth Water {serial} hourly cost", hourly_history, currency)
+                except (ApiError, ValueError) as err:
+                    _LOGGER.warning("Skipping hourly Portsmouth Water readings for %s: %s", serial, err)
+                result[serial]={
+                    "meter": meter,
+                    "daily": daily,
+                    "hourly": hourly,
+                    "currency": currency,
+                    "statistic_id": statistic_id,
+                    "cost_statistic_id": cost_statistic_id,
+                    "hourly_statistic_id": hourly_statistic_id,
+                    "hourly_cost_statistic_id": hourly_cost_statistic_id,
+                }
             await self.store.async_save(self.history)
+            await self.hourly_store.async_save(self.hourly_history)
             return result
         except AuthError as err:
             raise ConfigEntryAuthFailed("Please sign in to Portsmouth Water again") from err
@@ -52,6 +95,7 @@ class Coordinator(DataUpdateCoordinator):
 async def async_setup_entry(hass,entry):
     coordinator=Coordinator(hass,entry)
     coordinator.history=await coordinator.store.async_load() or {}
+    coordinator.hourly_history=await coordinator.hourly_store.async_load() or {}
     await coordinator.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN,{})[entry.entry_id]=coordinator
     await hass.config_entries.async_forward_entry_setups(entry,PLATFORMS)

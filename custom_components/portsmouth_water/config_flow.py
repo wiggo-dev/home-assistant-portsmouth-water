@@ -4,7 +4,14 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import Client, AuthError, ApiError
-from .const import DOMAIN, CONF_UNIT, DEFAULT_UNIT, UNITS
+from .const import (
+    DOMAIN,
+    CONF_UNIT,
+    DEFAULT_UNIT,
+    UNITS,
+    CONF_INCLUDE_STANDING_CHARGE,
+    DEFAULT_INCLUDE_STANDING_CHARGE,
+)
 
 class Flow(config_entries.ConfigFlow,domain=DOMAIN):
     VERSION=1
@@ -61,4 +68,7 @@ class OptionsFlow(config_entries.OptionsFlowWithReload):
         return self.async_show_form(step_id="init", data_schema=self._schema())
 
     def _schema(self):
-        return vol.Schema({vol.Required(CONF_UNIT, default=self.config_entry.options.get(CONF_UNIT, DEFAULT_UNIT)): vol.In(UNITS)})
+        return vol.Schema({
+            vol.Required(CONF_UNIT, default=self.config_entry.options.get(CONF_UNIT, DEFAULT_UNIT)): vol.In(UNITS),
+            vol.Required(CONF_INCLUDE_STANDING_CHARGE, default=self.config_entry.options.get(CONF_INCLUDE_STANDING_CHARGE, DEFAULT_INCLUDE_STANDING_CHARGE)): bool,
+        })

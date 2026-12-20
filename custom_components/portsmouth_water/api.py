@@ -6,8 +6,8 @@ from aiohttp import ClientError, ClientResponseError, ClientSession
 URL = "https://api.pwl.kraken.tech/v1/graphql/"
 AUTH = "mutation($input:ObtainJSONWebTokenInput!){obtainKrakenToken(input:$input){token refreshToken}}"
 ACCOUNTS = "query{viewer{accounts{number}}}"
-METERS = "query($accountNumber:String!){account(accountNumber:$accountNumber){properties{activeWaterMeters{meterPointReference serialNumber capabilityType}}}}"
-READINGS = """query($accountNumber:String!,$startAt:DateTime,$endAt:DateTime,$utilityFilters:[UtilityFiltersInput]!){account(accountNumber:$accountNumber){properties{measurements(first:1000,startAt:$startAt,endAt:$endAt,utilityFilters:$utilityFilters){pageInfo{hasNextPage} edges{node{... on IntervalMeasurementType{startAt endAt} value unit source metaData{extras{label value}}}}}}}}"""
+METERS = "query($accountNumber:String!){account(accountNumber:$accountNumber){properties{activeWaterMeters{meterPointReference serialNumber capabilityType make model}}}}"
+READINGS = """query($accountNumber:String!,$startAt:DateTime,$endAt:DateTime,$utilityFilters:[UtilityFiltersInput]!){account(accountNumber:$accountNumber){properties{measurements(first:1000,startAt:$startAt,endAt:$endAt,utilityFilters:$utilityFilters){pageInfo{hasNextPage} edges{node{... on IntervalMeasurementType{startAt endAt} value unit source metaData{extras{label value} statistics{type costInclTax{estimatedAmount costCurrency}}}}}}}}}"""
 class AuthError(Exception):
     """Authentication needs renewing."""
 class ApiError(Exception):

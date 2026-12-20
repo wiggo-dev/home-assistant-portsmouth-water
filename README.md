@@ -5,7 +5,8 @@ An unofficial Home Assistant custom integration for Portsmouth Water smart meter
 ## Features
 
 - Latest complete daily water usage in **litres or cubic metres** and the date of that reading.
-- Daily consumption history for Home Assistant's Energy → Water dashboard, in the selected unit.
+- Latest daily **total cost**, **consumption cost** (with derived unit rates), and **daily standing charge** in GBP from Portsmouth Water's Kraken API.
+- Daily and hourly consumption & cost history for Home Assistant's **Energy → Water** dashboard, in the selected unit (with an option to include or exclude the daily standing charge in cost statistics).
 - Potential-leak indicator supplied by Portsmouth Water for the latest daily reading.
 - Automatic updates every six hours.
 - Sign-in through Home Assistant; the integration automatically signs in again when the supplier session expires.
@@ -61,19 +62,19 @@ Litres (L) are the default. To change the unit, go to **Settings → Devices & s
 
 The same imported statistic and entity IDs are retained, so the Water consumption source does not need to be added again. If you have separately overridden the sensor's display unit in Home Assistant, that override takes precedence; change it in the sensor settings as well.
 
-## Show daily usage
+## Show daily or hourly usage and cost
 
 1. Open the Energy dashboard's configuration and find **Water consumption**.
-2. Add the imported statistic named **Portsmouth Water <meter number> usage**.
-3. Open **Energy → Water** and select **Last 30 days** in the date picker to show daily bars.
+2. Add either:
+   - **Portsmouth Water \<meter number\> usage** (authoritative daily totals) with **Use an entity tracking the total costs** → **Portsmouth Water \<meter number\> cost**, **or**
+   - **Portsmouth Water \<meter number\> hourly usage** (hourly breakdown) with **Use an entity tracking the total costs** → **Portsmouth Water \<meter number\> hourly cost**.
+3. Open **Energy → Water** to view daily or hourly usage and cost bars.
 
-Select the imported statistic rather than the **Latest daily usage** sensor: the sensor shows one day's total and is not a cumulative meter. The dashboard's period preference may need to be selected separately in other browsers.
+Select the imported statistics rather than the **Latest daily usage** / **Latest daily cost** sensors: those sensors show one day's total and are not cumulative meters. You can toggle whether cost statistics include the daily standing charge under **Settings → Devices & services → Portsmouth Water → Configure**.
 
 ## How the data works
 
-The integration uses actual, complete daily records supplied by Portsmouth Water. It excludes estimated readings and incomplete days. Supplier hourly records can differ from daily totals, so daily records are treated as authoritative.
-
-Home Assistant stores external statistics in hourly slots. Each complete daily total is placed in the day's final hour, preserving the calendar day's total. **This integration does not provide an hourly consumption breakdown**; use a date range that displays daily bars.
+Daily statistics use actual, complete daily records supplied by Portsmouth Water (excluding estimated readings and incomplete days). Hourly statistics (`HOUR_INTERVAL`) are also imported under separate statistic IDs so you can view hourly breakdowns in the Day view while keeping daily totals authoritative. Portsmouth Water's smart meters upload in periodic batches (typically ~12–24 hours behind real time), so the integration does not provide live flow rate.
 
 The initial import requests the last 30 days of available readings. Imported records are retained in Home Assistant's local storage. Each update rereads that window, deduplicates readings and recalculates totals to incorporate supplier corrections. An outage longer than 30 days can leave a gap; older missing readings are not automatically backfilled.
 

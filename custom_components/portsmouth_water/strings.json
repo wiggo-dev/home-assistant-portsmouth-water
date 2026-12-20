@@ -34,10 +34,11 @@
   "options": {
     "step": {
       "init": {
-        "title": "Water usage units",
-        "description": "Choose the unit for daily usage and water dashboard history. Existing readings are converted automatically.",
+        "title": "Water usage and cost options",
+        "description": "Choose the unit for water usage and whether Energy dashboard cost statistics include the daily standing charge. Existing statistics are rebuilt automatically.",
         "data": {
-          "unit": "Volume unit"
+          "unit": "Volume unit",
+          "include_standing_charge": "Include daily standing charge in cost statistics"
         }
       }
     },

@@ -1,7 +1,48 @@
 """Validate real meter readings and keep their original timestamps."""
 from datetime import datetime, timezone, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import math
+
+def _extract_costs(node):
+    """Extract consumption and standing charge costs in major currency units (e.g. GBP)."""
+    statistics = (node.get("metaData") or {}).get("statistics") or []
+    consumption = Decimal(0)
+    standing = Decimal(0)
+    has_consumption = False
+    has_standing = False
+    currency = None
+    for stat in statistics:
+        kind = stat.get("type")
+        if kind not in {"CONSUMPTION_COST", "STANDING_CHARGE_COST"}:
+            continue
+        cost = stat.get("costInclTax") or {}
+        raw = cost.get("estimatedAmount")
+        if raw is None:
+            continue
+        try:
+            # Kraken returns estimatedAmount in minor currency units (pence for GBP).
+            amount = Decimal(str(raw)) / Decimal(100)
+        except InvalidOperation as err:
+            raise ValueError("Invalid water cost") from err
+        if not math.isfinite(amount) or amount < 0:
+            raise ValueError("Invalid water cost")
+        if cost.get("costCurrency"):
+            currency = cost["costCurrency"]
+        if kind == "CONSUMPTION_COST":
+            consumption += amount
+            has_consumption = True
+        else:
+            standing += amount
+            has_standing = True
+    if not (has_consumption or has_standing):
+        return {}
+    result = {"currency": currency or "GBP"}
+    if has_consumption:
+        result["consumption_cost"] = str(consumption)
+    if has_standing:
+        result["standing_cost"] = str(standing)
+    result["total_cost"] = str(consumption + standing)
+    return result
 
 def normalize(nodes, hourly=False, now=None):
     now = now or datetime.now(timezone.utc)
@@ -24,7 +65,14 @@ def normalize(nodes, hourly=False, now=None):
         if not math.isfinite(value) or value < 0:
             raise ValueError("Invalid water consumption")
         key=str(int(start.timestamp()))
-        output[key]={"start":start.isoformat(),"end":end.isoformat(),"value":str(value),"leak":any(e["label"]=="LEAK" and e["value"]=="true" for e in (node.get("metaData") or {}).get("extras") or [])}
+        record = {
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "value": str(value),
+            "leak": any(e["label"]=="LEAK" and e["value"]=="true" for e in (node.get("metaData") or {}).get("extras") or []),
+        }
+        record.update(_extract_costs(node))
+        output[key] = record
     return output
 
 def usage_value(value, unit="L"):
@@ -32,6 +80,18 @@ def usage_value(value, unit="L"):
     if unit not in {"L", "m³"}:
         raise ValueError("Unsupported display unit")
     return float(Decimal(str(value)) * (1000 if unit == "L" else 1))
+
+def cost_value(row, include_standing=True):
+    """Return the interval cost in major currency units, or None if unavailable."""
+    if not row:
+        return None
+    if include_standing:
+        raw = row.get("total_cost")
+    else:
+        raw = row.get("consumption_cost")
+    if raw is None:
+        return None
+    return Decimal(str(raw))
 
 def cumulative(history, unit="m³"):
     total=Decimal(0)
@@ -43,4 +103,17 @@ def cumulative(history, unit="m³"):
         row=history[key]
         total+=Decimal(row["value"])
         result.append({"start":datetime.fromisoformat(row["end"])-timedelta(hours=1),"state":usage_value(row["value"], unit),"sum":usage_value(total, unit)})
+    return result
+
+def cumulative_cost(history, include_standing=True):
+    """Build cumulative monetary external statistics from retained history."""
+    rows = [(key, history[key], cost_value(history[key], include_standing)) for key in sorted(history, key=int)]
+    rows = [(key, row, amount) for key, row, amount in rows if amount is not None]
+    if not rows:
+        return []
+    total = Decimal(0)
+    result = [{"start": datetime.fromisoformat(rows[0][1]["end"]) - timedelta(hours=2), "state": 0.0, "sum": 0.0}]
+    for _, row, amount in rows:
+        total += amount
+        result.append({"start": datetime.fromisoformat(row["end"]) - timedelta(hours=1), "state": float(amount), "sum": float(total)})
     return result
