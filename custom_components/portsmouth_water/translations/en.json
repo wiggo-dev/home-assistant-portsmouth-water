@@ -35,10 +35,13 @@
     "step": {
       "init": {
         "title": "Water usage and cost options",
-        "description": "Choose the unit for water usage and whether Energy dashboard cost statistics include the daily standing charge. Existing statistics are rebuilt automatically.",
+        "description": "Choose the unit for water usage, whether cost statistics include standing charges, and optional wastewater/sewerage tariff rates (leave at 0 if not needed). Existing statistics are rebuilt automatically.",
         "data": {
           "unit": "Volume unit",
-          "include_standing_charge": "Include daily standing charge in cost statistics"
+          "include_standing_charge": "Include daily standing charges in cost statistics",
+          "wastewater_unit_rate": "Wastewater volumetric rate (£/m³)",
+          "wastewater_return_percent": "Wastewater return-to-sewer (%)",
+          "wastewater_standing_charge": "Wastewater daily standing charge (£/day)"
         }
       }
     },

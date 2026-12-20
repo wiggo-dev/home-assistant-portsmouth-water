@@ -148,6 +148,25 @@ class CostAndHourlyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             data.normalize(bad, now=self.now)
 
+    def test_wastewater_daily_and_hourly_costs(self):
+        normalized = data.normalize(self.daily_nodes[:1], now=self.now)
+        row = next(iter(normalized.values()))
+        # Disabled by default
+        self.assertIsNone(data.wastewater_cost_value(row))
+        # Southern Water example: 0.348 m3 * 92.5% * £2.00/m3 + £0.20/day
+        expected_vol = 0.348 * 0.925 * 2.0
+        waste_daily = data.wastewater_cost_value(row, unit_rate=2.0, return_percent=92.5, standing_charge=0.20, include_standing=True, hourly=False)
+        self.assertAlmostEqual(float(waste_daily), expected_vol + 0.20, places=6)
+        # Without standing charge
+        waste_no_sc = data.wastewater_cost_value(row, unit_rate=2.0, return_percent=92.5, standing_charge=0.20, include_standing=False, hourly=False)
+        self.assertAlmostEqual(float(waste_no_sc), expected_vol, places=6)
+        # Hourly prorates standing charge by 1/24
+        waste_hourly = data.wastewater_cost_value(row, unit_rate=2.0, return_percent=92.5, standing_charge=0.24, include_standing=True, hourly=True)
+        self.assertAlmostEqual(float(waste_hourly), expected_vol + 0.01, places=6)
+        # Combined cumulative_cost adds fresh + wastewater
+        combined = data.cumulative_cost(normalized, include_standing=True, wastewater_unit_rate=2.0, wastewater_return_percent=92.5, wastewater_standing_charge=0.20)
+        self.assertAlmostEqual(combined[1]["sum"], 0.526239 + expected_vol + 0.20, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()

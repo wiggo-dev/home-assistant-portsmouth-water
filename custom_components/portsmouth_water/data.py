@@ -81,7 +81,37 @@ def usage_value(value, unit="L"):
         raise ValueError("Unsupported display unit")
     return float(Decimal(str(value)) * (1000 if unit == "L" else 1))
 
-def cost_value(row, include_standing=True):
+def wastewater_cost_value(
+    row,
+    unit_rate=0,
+    return_percent=92.5,
+    standing_charge=0,
+    include_standing=True,
+    hourly=False,
+):
+    """Calculate optional sewerage/wastewater cost from metered volume in major currency units."""
+    if not row or row.get("value") is None:
+        return None
+    rate = Decimal(str(unit_rate or 0))
+    ret = Decimal(str(return_percent if return_percent is not None else 92.5))
+    standing_daily = Decimal(str(standing_charge or 0))
+    if rate <= 0 and (not include_standing or standing_daily <= 0):
+        return None
+    if rate < 0 or standing_daily < 0 or ret < 0 or ret > 100:
+        raise ValueError("Invalid wastewater tariff configuration")
+    volume = Decimal(str(row["value"]))
+    volumetric = volume * (ret / Decimal(100)) * rate
+    standing = (standing_daily / Decimal(24) if hourly else standing_daily) if include_standing else Decimal(0)
+    return volumetric + standing
+
+def cost_value(
+    row,
+    include_standing=True,
+    wastewater_unit_rate=0,
+    wastewater_return_percent=92.5,
+    wastewater_standing_charge=0,
+    hourly=False,
+):
     """Return the interval cost in major currency units, or None if unavailable."""
     if not row:
         return None
@@ -91,7 +121,18 @@ def cost_value(row, include_standing=True):
         raw = row.get("consumption_cost")
     if raw is None:
         return None
-    return Decimal(str(raw))
+    total = Decimal(str(raw))
+    waste = wastewater_cost_value(
+        row,
+        unit_rate=wastewater_unit_rate,
+        return_percent=wastewater_return_percent,
+        standing_charge=wastewater_standing_charge,
+        include_standing=include_standing,
+        hourly=hourly,
+    )
+    if waste is not None:
+        total += waste
+    return total
 
 def cumulative(history, unit="m³"):
     total=Decimal(0)
@@ -105,9 +146,30 @@ def cumulative(history, unit="m³"):
         result.append({"start":datetime.fromisoformat(row["end"])-timedelta(hours=1),"state":usage_value(row["value"], unit),"sum":usage_value(total, unit)})
     return result
 
-def cumulative_cost(history, include_standing=True):
+def cumulative_cost(
+    history,
+    include_standing=True,
+    wastewater_unit_rate=0,
+    wastewater_return_percent=92.5,
+    wastewater_standing_charge=0,
+    hourly=False,
+):
     """Build cumulative monetary external statistics from retained history."""
-    rows = [(key, history[key], cost_value(history[key], include_standing)) for key in sorted(history, key=int)]
+    rows = [
+        (
+            key,
+            history[key],
+            cost_value(
+                history[key],
+                include_standing=include_standing,
+                wastewater_unit_rate=wastewater_unit_rate,
+                wastewater_return_percent=wastewater_return_percent,
+                wastewater_standing_charge=wastewater_standing_charge,
+                hourly=hourly,
+            ),
+        )
+        for key in sorted(history, key=int)
+    ]
     rows = [(key, row, amount) for key, row, amount in rows if amount is not None]
     if not rows:
         return []

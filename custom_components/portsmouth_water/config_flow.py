@@ -11,6 +11,12 @@ from .const import (
     UNITS,
     CONF_INCLUDE_STANDING_CHARGE,
     DEFAULT_INCLUDE_STANDING_CHARGE,
+    CONF_WASTEWATER_UNIT_RATE,
+    DEFAULT_WASTEWATER_UNIT_RATE,
+    CONF_WASTEWATER_RETURN_PERCENT,
+    DEFAULT_WASTEWATER_RETURN_PERCENT,
+    CONF_WASTEWATER_STANDING_CHARGE,
+    DEFAULT_WASTEWATER_STANDING_CHARGE,
 )
 
 class Flow(config_entries.ConfigFlow,domain=DOMAIN):
@@ -68,7 +74,11 @@ class OptionsFlow(config_entries.OptionsFlowWithReload):
         return self.async_show_form(step_id="init", data_schema=self._schema())
 
     def _schema(self):
+        opts = self.config_entry.options
         return vol.Schema({
-            vol.Required(CONF_UNIT, default=self.config_entry.options.get(CONF_UNIT, DEFAULT_UNIT)): vol.In(UNITS),
-            vol.Required(CONF_INCLUDE_STANDING_CHARGE, default=self.config_entry.options.get(CONF_INCLUDE_STANDING_CHARGE, DEFAULT_INCLUDE_STANDING_CHARGE)): bool,
+            vol.Required(CONF_UNIT, default=opts.get(CONF_UNIT, DEFAULT_UNIT)): vol.In(UNITS),
+            vol.Required(CONF_INCLUDE_STANDING_CHARGE, default=opts.get(CONF_INCLUDE_STANDING_CHARGE, DEFAULT_INCLUDE_STANDING_CHARGE)): bool,
+            vol.Optional(CONF_WASTEWATER_UNIT_RATE, default=opts.get(CONF_WASTEWATER_UNIT_RATE, DEFAULT_WASTEWATER_UNIT_RATE)): vol.All(vol.Coerce(float), vol.Range(min=0)),
+            vol.Optional(CONF_WASTEWATER_RETURN_PERCENT, default=opts.get(CONF_WASTEWATER_RETURN_PERCENT, DEFAULT_WASTEWATER_RETURN_PERCENT)): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
+            vol.Optional(CONF_WASTEWATER_STANDING_CHARGE, default=opts.get(CONF_WASTEWATER_STANDING_CHARGE, DEFAULT_WASTEWATER_STANDING_CHARGE)): vol.All(vol.Coerce(float), vol.Range(min=0)),
         })

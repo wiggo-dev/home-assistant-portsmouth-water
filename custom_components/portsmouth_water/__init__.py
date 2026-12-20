@@ -16,6 +16,12 @@ from .const import (
     DEFAULT_UNIT,
     CONF_INCLUDE_STANDING_CHARGE,
     DEFAULT_INCLUDE_STANDING_CHARGE,
+    CONF_WASTEWATER_UNIT_RATE,
+    DEFAULT_WASTEWATER_UNIT_RATE,
+    CONF_WASTEWATER_RETURN_PERCENT,
+    DEFAULT_WASTEWATER_RETURN_PERCENT,
+    CONF_WASTEWATER_STANDING_CHARGE,
+    DEFAULT_WASTEWATER_STANDING_CHARGE,
     DEFAULT_CURRENCY,
 )
 from .data import normalize, cumulative, cumulative_cost
@@ -32,6 +38,12 @@ class Coordinator(DataUpdateCoordinator):
         self.hourly_history={}
         self.unit=entry.options.get(CONF_UNIT, DEFAULT_UNIT)
         self.include_standing_charge=entry.options.get(CONF_INCLUDE_STANDING_CHARGE, DEFAULT_INCLUDE_STANDING_CHARGE)
+        self.wastewater_unit_rate=entry.options.get(CONF_WASTEWATER_UNIT_RATE, DEFAULT_WASTEWATER_UNIT_RATE)
+        self.wastewater_return_percent=entry.options.get(CONF_WASTEWATER_RETURN_PERCENT, DEFAULT_WASTEWATER_RETURN_PERCENT)
+        self.wastewater_standing_charge=entry.options.get(CONF_WASTEWATER_STANDING_CHARGE, DEFAULT_WASTEWATER_STANDING_CHARGE)
+    @property
+    def wastewater_enabled(self):
+        return bool(self.wastewater_unit_rate or self.wastewater_standing_charge)
     def _import_volume_statistics(self, statistic_id, name, history):
         rows=cumulative(history, self.unit)
         if rows:
@@ -39,8 +51,15 @@ class Coordinator(DataUpdateCoordinator):
             # statistics in the selected unit after updating their metadata.
             async_update_statistics_metadata(self.hass, statistic_id, new_unit_class="volume", new_unit_of_measurement=self.unit)
             async_add_external_statistics(self.hass,{"mean_type":StatisticMeanType.NONE,"has_sum":True,"name":name,"source":DOMAIN,"statistic_id":statistic_id,"unit_class":"volume","unit_of_measurement":self.unit},rows)
-    def _import_cost_statistics(self, statistic_id, name, history, currency):
-        rows=cumulative_cost(history, self.include_standing_charge)
+    def _import_cost_statistics(self, statistic_id, name, history, currency, hourly=False):
+        rows=cumulative_cost(
+            history,
+            include_standing=self.include_standing_charge,
+            wastewater_unit_rate=self.wastewater_unit_rate,
+            wastewater_return_percent=self.wastewater_return_percent,
+            wastewater_standing_charge=self.wastewater_standing_charge,
+            hourly=hourly,
+        )
         if rows:
             async_update_statistics_metadata(self.hass, statistic_id, new_unit_class=None, new_unit_of_measurement=currency)
             async_add_external_statistics(self.hass,{"mean_type":StatisticMeanType.NONE,"has_sum":True,"name":name,"source":DOMAIN,"statistic_id":statistic_id,"unit_class":None,"unit_of_measurement":currency},rows)
@@ -71,7 +90,7 @@ class Coordinator(DataUpdateCoordinator):
                     hourly_history=self.hourly_history.setdefault(serial,{})
                     hourly_history.update(hourly)
                     self._import_volume_statistics(hourly_statistic_id, f"Portsmouth Water {serial} hourly usage", hourly_history)
-                    self._import_cost_statistics(hourly_cost_statistic_id, f"Portsmouth Water {serial} hourly cost", hourly_history, currency)
+                    self._import_cost_statistics(hourly_cost_statistic_id, f"Portsmouth Water {serial} hourly cost", hourly_history, currency, hourly=True)
                 except (ApiError, ValueError) as err:
                     _LOGGER.warning("Skipping hourly Portsmouth Water readings for %s: %s", serial, err)
                 result[serial]={

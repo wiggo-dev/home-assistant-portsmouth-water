@@ -6,7 +6,8 @@ An unofficial Home Assistant custom integration for Portsmouth Water smart meter
 
 - Latest complete daily water usage in **litres or cubic metres** and the date of that reading.
 - Latest daily **total cost**, **consumption cost** (with derived unit rates), and **daily standing charge** in GBP from Portsmouth Water's Kraken API.
-- Daily and hourly consumption & cost history for Home Assistant's **Energy → Water** dashboard, in the selected unit (with an option to include or exclude the daily standing charge in cost statistics).
+- Optional **wastewater / sewerage cost** calculation (e.g. for Southern Water's 92.5% return-to-sewer volumetric rate + daily standing charge) included in cost sensors and Energy dashboard statistics.
+- Daily and hourly consumption & cost history for Home Assistant's **Energy → Water** dashboard, in the selected unit (with an option to include or exclude standing charges in cost statistics).
 - Potential-leak indicator supplied by Portsmouth Water for the latest daily reading.
 - Automatic updates every six hours.
 - Sign-in through Home Assistant; the integration automatically signs in again when the supplier session expires.
