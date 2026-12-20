@@ -1,7 +1,7 @@
 {
   "domain": "portsmouth_water",
   "name": "Portsmouth Water",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "config_flow": true,
   "documentation": "https://github.com/alexcroox/home-assistant-portsmouth-water",
   "iot_class": "cloud_polling",
