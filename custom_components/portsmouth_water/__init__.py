@@ -24,7 +24,7 @@ from .const import (
     DEFAULT_WASTEWATER_STANDING_CHARGE,
     DEFAULT_CURRENCY,
 )
-from .data import normalize, cumulative, cumulative_cost
+from .data import normalize, cumulative, cumulative_cost, cumulative_wastewater_cost
 
 _LOGGER=logging.getLogger(__name__)
 class Coordinator(DataUpdateCoordinator):
@@ -51,13 +51,25 @@ class Coordinator(DataUpdateCoordinator):
             # statistics in the selected unit after updating their metadata.
             async_update_statistics_metadata(self.hass, statistic_id, new_unit_class="volume", new_unit_of_measurement=self.unit)
             async_add_external_statistics(self.hass,{"mean_type":StatisticMeanType.NONE,"has_sum":True,"name":name,"source":DOMAIN,"statistic_id":statistic_id,"unit_class":"volume","unit_of_measurement":self.unit},rows)
-    def _import_cost_statistics(self, statistic_id, name, history, currency, hourly=False):
+    def _import_cost_statistics(self, statistic_id, name, history, currency, hourly=False, include_wastewater=True):
         rows=cumulative_cost(
             history,
             include_standing=self.include_standing_charge,
-            wastewater_unit_rate=self.wastewater_unit_rate,
+            wastewater_unit_rate=self.wastewater_unit_rate if include_wastewater else 0,
             wastewater_return_percent=self.wastewater_return_percent,
-            wastewater_standing_charge=self.wastewater_standing_charge,
+            wastewater_standing_charge=self.wastewater_standing_charge if include_wastewater else 0,
+            hourly=hourly,
+        )
+        if rows:
+            async_update_statistics_metadata(self.hass, statistic_id, new_unit_class=None, new_unit_of_measurement=currency)
+            async_add_external_statistics(self.hass,{"mean_type":StatisticMeanType.NONE,"has_sum":True,"name":name,"source":DOMAIN,"statistic_id":statistic_id,"unit_class":None,"unit_of_measurement":currency},rows)
+    def _import_wastewater_cost_statistics(self, statistic_id, name, history, currency, hourly=False):
+        rows=cumulative_wastewater_cost(
+            history,
+            unit_rate=self.wastewater_unit_rate,
+            return_percent=self.wastewater_return_percent,
+            standing_charge=self.wastewater_standing_charge,
+            include_standing=self.include_standing_charge,
             hourly=hourly,
         )
         if rows:
@@ -80,8 +92,13 @@ class Coordinator(DataUpdateCoordinator):
                 currency=next((r["currency"] for r in reversed(list(history.values())) if r.get("currency")), DEFAULT_CURRENCY)
                 statistic_id=f"{DOMAIN}:{slugify(account + '_' + serial + '_usage')}"
                 cost_statistic_id=f"{DOMAIN}:{slugify(account + '_' + serial + '_cost')}"
+                supply_cost_statistic_id=f"{DOMAIN}:{slugify(account + '_' + serial + '_supply_cost')}"
+                wastewater_cost_statistic_id=f"{DOMAIN}:{slugify(account + '_' + serial + '_wastewater_cost')}"
                 self._import_volume_statistics(statistic_id, f"Portsmouth Water {serial} usage", history)
                 self._import_cost_statistics(cost_statistic_id, f"Portsmouth Water {serial} cost", history, currency)
+                if self.wastewater_enabled:
+                    self._import_cost_statistics(supply_cost_statistic_id, f"Portsmouth Water {serial} supply cost", history, currency, include_wastewater=False)
+                    self._import_wastewater_cost_statistics(wastewater_cost_statistic_id, f"Portsmouth Water {serial} wastewater cost", history, currency)
                 hourly={}
                 hourly_statistic_id=f"{DOMAIN}:{slugify(account + '_' + serial + '_hourly_usage')}"
                 hourly_cost_statistic_id=f"{DOMAIN}:{slugify(account + '_' + serial + '_hourly_cost')}"
@@ -100,6 +117,8 @@ class Coordinator(DataUpdateCoordinator):
                     "currency": currency,
                     "statistic_id": statistic_id,
                     "cost_statistic_id": cost_statistic_id,
+                    "supply_cost_statistic_id": supply_cost_statistic_id,
+                    "wastewater_cost_statistic_id": wastewater_cost_statistic_id,
                     "hourly_statistic_id": hourly_statistic_id,
                     "hourly_cost_statistic_id": hourly_cost_statistic_id,
                 }

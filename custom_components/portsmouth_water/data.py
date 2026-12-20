@@ -179,3 +179,37 @@ def cumulative_cost(
         total += amount
         result.append({"start": datetime.fromisoformat(row["end"]) - timedelta(hours=1), "state": float(amount), "sum": float(total)})
     return result
+
+def cumulative_wastewater_cost(
+    history,
+    unit_rate=0,
+    return_percent=92.5,
+    standing_charge=0,
+    include_standing=True,
+    hourly=False,
+):
+    """Build cumulative wastewater-only monetary external statistics from retained history."""
+    rows = [
+        (
+            key,
+            history[key],
+            wastewater_cost_value(
+                history[key],
+                unit_rate=unit_rate,
+                return_percent=return_percent,
+                standing_charge=standing_charge,
+                include_standing=include_standing,
+                hourly=hourly,
+            ),
+        )
+        for key in sorted(history, key=int)
+    ]
+    rows = [(key, row, amount) for key, row, amount in rows if amount is not None]
+    if not rows:
+        return []
+    total = Decimal(0)
+    result = [{"start": datetime.fromisoformat(rows[0][1]["end"]) - timedelta(hours=2), "state": 0.0, "sum": 0.0}]
+    for _, row, amount in rows:
+        total += amount
+        result.append({"start": datetime.fromisoformat(row["end"]) - timedelta(hours=1), "state": float(amount), "sum": float(total)})
+    return result

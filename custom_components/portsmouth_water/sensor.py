@@ -18,7 +18,7 @@ async def async_setup_entry(hass,entry,async_add_entities):
             private_options=dict(entity.options.get("sensor.private", {}))
             private_options["suggested_unit_of_measurement"]=c.unit
             registry.async_update_entity_options(entity_id, "sensor.private", private_options)
-    classes=[DailyUsage,DailyCost,DailyConsumptionCost,DailyStandingCharge,ReadingDate]
+    classes=[DailyUsage,DailyCost,DailySupplyCost,DailyConsumptionCost,DailyStandingCharge,ReadingDate]
     if c.wastewater_enabled:
         classes.append(DailyWastewaterCost)
     async_add_entities([cls(c,s) for s in c.data for cls in classes])
@@ -75,6 +75,25 @@ class DailyCost(MeterEntity,SensorEntity):
             "water_dashboard_cost_statistic": self.readings["cost_statistic_id"],
             "hourly_water_dashboard_cost_statistic": self.readings["hourly_cost_statistic_id"],
         }
+class DailySupplyCost(MeterEntity,SensorEntity):
+    _attr_device_class=SensorDeviceClass.MONETARY
+    _attr_suggested_display_precision=2
+    def __init__(self,c,s):
+        super().__init__(c,s,"daily_supply_cost","Latest daily supply cost")
+        self._attr_native_unit_of_measurement=c.data[s].get("currency", DEFAULT_CURRENCY)
+    @property
+    def native_value(self):
+        amount=cost_value(self.latest, include_standing=True)
+        return float(amount) if amount is not None else None
+    @property
+    def extra_state_attributes(self):
+        latest=self.latest or {}
+        return {
+            "reading_date": datetime.fromisoformat(latest["start"]).date().isoformat() if latest else None,
+            "consumption_cost": float(Decimal(latest["consumption_cost"])) if latest.get("consumption_cost") is not None else None,
+            "standing_charge": float(Decimal(latest["standing_cost"])) if latest.get("standing_cost") is not None else None,
+            "supply_cost_statistic": self.readings["supply_cost_statistic_id"],
+        }
 class DailyWastewaterCost(MeterEntity,SensorEntity):
     _attr_device_class=SensorDeviceClass.MONETARY
     _attr_suggested_display_precision=2
@@ -110,6 +129,7 @@ class DailyWastewaterCost(MeterEntity,SensorEntity):
             "wastewater_standing_charge": float(c.wastewater_standing_charge),
             "unit_rate_per_m3": float(c.wastewater_unit_rate),
             "return_to_sewer_percent": float(c.wastewater_return_percent),
+            "wastewater_cost_statistic": self.readings["wastewater_cost_statistic_id"],
         }
 class DailyConsumptionCost(MeterEntity,SensorEntity):
     _attr_device_class=SensorDeviceClass.MONETARY

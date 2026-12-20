@@ -166,6 +166,12 @@ class CostAndHourlyTests(unittest.TestCase):
         # Combined cumulative_cost adds fresh + wastewater
         combined = data.cumulative_cost(normalized, include_standing=True, wastewater_unit_rate=2.0, wastewater_return_percent=92.5, wastewater_standing_charge=0.20)
         self.assertAlmostEqual(combined[1]["sum"], 0.526239 + expected_vol + 0.20, places=6)
+        # Separate wastewater-only cumulative statistics
+        waste_stats = data.cumulative_wastewater_cost(normalized, unit_rate=2.0, return_percent=92.5, standing_charge=0.20, include_standing=True)
+        self.assertEqual(len(waste_stats), 2)
+        self.assertEqual(waste_stats[0]["sum"], 0.0)
+        self.assertAlmostEqual(waste_stats[1]["sum"], expected_vol + 0.20, places=6)
+        self.assertEqual(data.cumulative_wastewater_cost(normalized), [])
 
 
 if __name__ == "__main__":
